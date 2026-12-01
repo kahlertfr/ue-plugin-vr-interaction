@@ -35,6 +35,26 @@ VRInteraction/
 - Support for Windows, Linux, Mac, and Android platforms
 - **In-scene VR log display** – push log messages from any C++ class or Blueprint and show them on a formatted text surface inside the virtual scene
 
+## Grabbing actors with independent interaction regions
+
+`VRPawn.GetGrabComponentNearMotionController` resolves candidates using
+`UVRGrabSelection::GetGrabComponentsForHit`. Candidates first come from the
+attachment branch of the primitive actually hit by the hand's sphere trace.
+Hits on child meshes can resolve through their nearest enclosing attachment
+branch. Actors with unattached interaction components retain the actor fallback.
+Both the priority-object and normal PhysicsBody trace paths use this resolver.
+
+Previously, the normal trace discarded HitComponent and compared every grab
+pivot on the hit actor. When independent views had offset collision geometry,
+scaling could put another view's pivot closer to the hand, selecting the wrong
+view despite a correct physics hit. Collision shapes and two-hand scaling math
+are unchanged by this correction.
+
+The consuming TrajectoryBLab project has a `TrajectoryBLab.VR.ScaledViewGrabSelection`
+regression using the real VR pawn, result Blueprint and physics traces. It covers
+independent path/object scale changes and rotation. This is offscreen automation;
+physical headset interaction still requires device validation.
+
 ## Installation
 
 1. Copy the plugin folder to your project's `Plugins` directory
