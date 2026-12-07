@@ -29,6 +29,30 @@ VRInteraction/
 
 ## Features
 
+- Debounced hand-menu cubes: `BP_Menu_Icon` owns a `MenuTouchGate` component.
+  Both VRPawn index-finger callbacks call `ShouldDispatchFingerTouch` before
+  sending `FingerCollision`. Menu touches toggle immediately once per contact;
+  all touching fingertips must leave every mesh of the icon for 0.15 seconds
+  before it rearms, with a minimum 0.5 seconds between accepted toggles. A touch
+  rejected during cooldown stays consumed until release, so holding a finger
+  never schedules another toggle. `ReleaseDelay` and `ToggleCooldown` are editable
+  on the component. Other finger-operated controls pass through unchanged.
+  The icon's old 0.2-second latent Delay is removed. The gate checks current
+  overlap records after physics only while latched and tolerates destroyed or
+  collision-disabled fingertips. `TrajectoryBLab.VR.MenuTouchGate` covers timing
+  and the saved VRPawn/icon/menu Blueprints without requiring a headset.
+
+- Collision-based grab selection: `VRPawn.GetGrabComponentNearMotionController`
+  uses `UVRGrabSelection::FindGrabComponentNearGrip` for PhysicsBody objects.
+  Attach each `GrabComponent` directly to the collision component or a shared
+  ancestor of that object's colliders. Separate views on one actor must have
+  separate collision/grab branches. Candidates come only from geometry within
+  `GrabRadiusFromGripPosition`; distance is measured to collision shapes rather
+  than independent component pivots. Overlapping shapes use geometry-center
+  distance, then component path, to resolve ties consistently. The existing
+  WorldDynamic probe handling remains the fallback when no PhysicsBody grab is
+  in reach. Scaling and offset collision geometry do not change grab ownership.
+
 - Compatible with Unreal Engine 5.6
 - OpenXR support enabled
 - Runtime module for VR interaction
@@ -37,23 +61,25 @@ VRInteraction/
 
 ## Grabbing actors with independent interaction regions
 
-`VRPawn.GetGrabComponentNearMotionController` resolves candidates using
-`UVRGrabSelection::GetGrabComponentsForHit`. Candidates first come from the
-attachment branch of the primitive actually hit by the hand's sphere trace.
-Hits on child meshes can resolve through their nearest enclosing attachment
-branch. Actors with unattached interaction components retain the actor fallback.
-Both the priority-object and normal PhysicsBody trace paths use this resolver.
+`VRPawn.GetGrabComponentNearMotionController` combines collision-distance selection
+with attachment-branch ownership. Normal PhysicsBody grabs use
+`UVRGrabSelection::FindGrabComponentNearGrip`: it considers all collision shapes
+within the grip radius, resolves each shape through `GetGrabComponentsForHit`,
+and ranks by distance to collision geometry, then geometry-center distance and
+component path. Grab pivots never determine which independent view is touched.
 
-Previously, the normal trace discarded HitComponent and compared every grab
-pivot on the hit actor. When independent views had offset collision geometry,
-scaling could put another view's pivot closer to the hand, selecting the wrong
-view despite a correct physics hit. Collision shapes and two-hand scaling math
-are unchanged by this correction.
+The existing WorldDynamic probe trace uses `GetGrabComponentsForHit` directly
+on its HitComponent before supplying the fallback to normal PhysicsBody selection.
+Both paths prefer the nearest attachment branch containing interaction components,
+including child meshes and nested grab components. Legacy unattached interaction
+components retain the actor fallback. Hand radius, probe precedence, two-hand
+scaling and fixed collision pivots retain main's behavior.
 
-The consuming TrajectoryBLab project has a `TrajectoryBLab.VR.ScaledViewGrabSelection`
-regression using the real VR pawn, result Blueprint and physics traces. It covers
-independent path/object scale changes and rotation. This is offscreen automation;
-physical headset interaction still requires device validation.
+The consuming TrajectoryBLab project retains both real-pawn regression fixtures:
+`TrajectoryBLab.VR.ScaledViewGrabSelection` from the prototype and
+`TrajectoryBLab.VR.GeometryGrabSelection` from main. Menu timing and actual saved
+pawn/icon wiring are covered by `TrajectoryBLab.VR.MenuTouchGate`.
+Physical headset interaction still requires device validation.
 
 ## Installation
 
